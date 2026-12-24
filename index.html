@@ -449,7 +449,13 @@ for(const k of fields){
  const el=$(k);el.oninput=()=>update(k);el.onchange=()=>update(k);
  if(el.tagName==='TEXTAREA'){
  el.onfocus=()=>{if(!mobile.matches)return;document.body.classList.add('typing');setTimeout(()=>{if(document.activeElement===el){el.scrollIntoView({block:'center'});focusSection(k)}},260)};
- el.onblur=()=>{document.body.classList.remove('typing')};
+ // Wait for the touch click to land before expanding the sticky preview.
+ el.onblur=()=>setTimeout(()=>{
+  if(document.activeElement.tagName!=='TEXTAREA'){
+   document.body.classList.remove('typing');
+   if(mobile.matches&&fields.includes(document.activeElement.id))focusSection(document.activeElement.id)
+  }
+ },260);
  el.onclick=el.onkeyup=()=>focusSection(k)
  }else{el.onfocus=()=>focusSection(k);el.onclick=()=>{try{el.showPicker()}catch{}}}
 }
