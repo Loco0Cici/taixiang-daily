@@ -424,6 +424,55 @@ function seasonalLines(text){
  }
  errors.body='正文太长，请减少文字或空行';return null
 }
+// Use the same crop and wash for the poster and for a small local colour sample.
+function seasonPhoto(g){
+ picture(g,background||winter,selectedCrop,695,1235);
+ if(!background)return;
+ const wash=g.createLinearGradient(0,0,0,268);
+ wash.addColorStop(0,'rgba(255,251,242,.12)');wash.addColorStop(.76,'rgba(255,251,242,.16)');
+ wash.addColorStop(1,'rgba(255,251,242,.46)');
+ g.fillStyle=wash;g.fillRect(0,0,695,1235);
+ const calendar=g.createRadialGradient(551,130,50,551,130,184);
+ calendar.addColorStop(1,'rgba(255,251,242,0)');calendar.addColorStop(0,'rgba(255,251,242,.38)');
+ g.fillStyle=calendar;g.fillRect(360,0,335,320)
+}
+function luminance(rgb){
+ const [r,g,b]=rgb.map(x=>{const v=x/255;return v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4)});
+ return .2126*r+.7152*g+.0722*b
+}
+const inkSample=document.createElement('canvas');inkSample.width=44;inkSample.height=64;
+const inkContext=inkSample.getContext('2d',{willReadFrequently:true});
+function lettering(count){
+ const c=inkContext;c.setTransform(.25,0,0,.25,0,0);seasonPhoto(c);
+ const im=c.getImageData(0,0,44,64).data,levels=[],sum=[0,0,0];
+ const size=Math.min(111,223/count),half=count*size/2;
+ let weight=0;
+ for(let y=0;y<64;y++)for(let x=0;x<44;x++){
+  const dy=(y+.5)*4-128,dx=(x+.5)*4-85+.12*dy;
+  if(Math.abs(dx)>size*.54||Math.abs(dy)>half)continue;
+  const k=(44*y+x)*4,p=[im[k],im[k+1],im[k+2]];
+  levels.push(luminance(p));
+  const w=1+(Math.max(...p)-Math.min(...p))/60;
+  for(let i=0;i<3;i++)sum[i]+=p[i]*w;
+  weight+=w
+ }
+ levels.sort((a,b)=>a-b);
+ const at=q=>levels[Math.floor(levels.length*q)],low=at(.1),high=at(.9);
+ const light=1.05/(high+.05)>(low+.05)/.05;
+ const avg=sum.map(x=>x/weight),gray=(avg[0]+avg[1]+avg[2])/3;
+ const chroma=Math.max(...avg)-Math.min(...avg);
+ const tint=chroma<7?[-.15,.02,.13]:avg.map(x=>(x-gray)/chroma);
+ const ratio=lum=>light?(lum+.05)/(high+.05):(low+.05)/(lum+.05);
+ let rgb,contrast;
+ for(let i=0;i<=100;i++){
+  const t=i/100,value=light?190+65*t:141*(1-t);
+  rgb=tint.map(v=>Math.round(clamp((value+v*(light?48:70)*(1-t))/255)*255));
+  contrast=ratio(luminance(rgb));
+  if(contrast>=3.45)break
+ }
+ return {color:'rgb('+rgb.join(',')+')',light,contrast,edge:contrast<3.4||high-low>.34}
+}
+
 function drawSeason(g,offset){
  const title=$('seasonName').value.trim(),date=dateInfo($('day').value||sample.day);
  g.save();g.translate(0,1236-offset);
@@ -431,16 +480,20 @@ function drawSeason(g,offset){
  g.drawImage(original,0,1236,695,33,0,0,695,33);
  const grad=g.createLinearGradient(0,25,0,36);grad.addColorStop(0,'rgba(255,255,255,0)');grad.addColorStop(1,'#fff');g.fillStyle=grad;g.fillRect(0,25,695,13);
  g.save();g.translate(347,58);g.transform(1,0,-.12,1,0,0);g.textAlign='center';g.textBaseline='middle';g.fillStyle='#225559';g.font='bold 41px '+cn;g.fillText('1  '+title,0,0,625);g.restore();
- g.translate(0,110);picture(g,background||winter,selectedCrop,695,1235);
- if(background){g.fillStyle='rgba(255,251,242,.46)';g.fillRect(0,0,695,1235)}
+ g.translate(0,110);seasonPhoto(g)
  g.textAlign='center';g.textBaseline='middle';
  const vertical=split(title.replace(/^今日/,'').trim());
  if(vertical.length>0&&vertical.length<=4){
-  g.save();g.fillStyle='rgba(73,75,108,.53)';const n=Math.min(111,223/vertical.length);
+  g.save();const ink=lettering(vertical.length),n=Math.min(111,223/vertical.length);g.fillStyle=ink.color;
   g.font='500 '+n+'px "STKaiti","Kaiti SC","KaiTi","Songti SC",serif';g.translate(85,128);g.transform(1,0,-.12,1,0,0);
-  vertical.forEach((v,i)=>g.fillText(v,0,(i-(vertical.length-1)/2)*n,133));g.restore()
+  g.lineJoin='round';g.lineWidth=n*.055;g.strokeStyle=ink.light?'rgba(11,19,26,.84)':'rgba(255,254,247,.90)';
+  vertical.forEach((v,i)=>{
+   const y=(i-(vertical.length-1)/2)*n;
+   if(ink.edge)g.strokeText(v,0,y,133);
+   g.fillText(v,0,y,133)
+  });g.restore()
  }
- g.fillStyle='rgba(255,255,255,.25)';g.fillRect(487,73,128,139);g.lineWidth=2.3;g.strokeStyle='#211b19';g.strokeRect(487,73,128,139);
+ g.fillStyle=background?'rgba(255,255,255,.6)':'rgba(255,255,255,.25)';g.fillRect(487,73,128,139);g.lineWidth=2.3;g.strokeStyle='#211b19';g.strokeRect(487,73,128,139);
  g.fillStyle='#19181d';g.font='900 34px Verdana,sans-serif';g.fillText(String(date.d),551,108);g.font='bold 23px Verdana,sans-serif';g.fillText(date.y+'.'+pad(date.m),551,148,110);g.font='25px '+cn;g.fillText([...date.w].join(' '),551,182,108);
  const layout=seasonalLines($('body').value);
  if(layout){
